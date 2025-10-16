@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Bancário Simples</title>
+    <style>
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f9;
+        }
+
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 5px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+
+        input[type="text"], input[type="email"], input[type="password"], input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0 16px 0;
+            display: inline-block;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            background-color: #5cb85c;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .message {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        .message.success {
+            background-color: #dff0d8;
+            color: #3c763d;
+            border: 1px solid #d6e9c6;
+        }
+
+        .message.error {
+            background-color: #f2dede;
+            color: #a94442;
+            border: 1px solid #ebccd1;
+        }
+
+        #areaBancaria p {
+            font-size: 1.1em;
+            margin: 10px 0;
+        }
+
+        #areaBancaria strong {
+            color: #0275d8;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="feedbackMessage" class="message hidden"></div>
+
+    <div id="cadastroDiv" class="container">
+        <h2>Cadastro de Nova Conta</h2>
+        <form id="cadastroForm">
+            <label for="titular">Titular:</label>
+            <input type="text" id="titular" required>
+
+            <label for="agenciaCadastro">Agência:</label>
+            <input type="text" id="agenciaCadastro" required pattern="[0-9]+" title="Apenas números são permitidos.">
+
+            <label for="numeroContaCadastro">Número da Conta:</label>
+            <input type="text" id="numeroContaCadastro" required pattern="[0-9]+" title="Apenas números são permitidos.">
+
+            <label for="email">Email:</label>
+            <input type="email" id="email" required>
+
+            <label for="senhaCadastro">Senha:</label>
+            <input type="password" id="senhaCadastro" required>
+
+            <button type="submit">Cadastrar Conta</button>
+        </form>
+    </div>
+
+    <div id="loginDiv" class="container hidden">
+        <h2>Acesso à Conta</h2>
+        <form id="loginForm">
+            <label for="agenciaLogin">Agência:</label>
+            <input type="text" id="agenciaLogin" required pattern="[0-9]+">
+
+            <label for="numeroContaLogin">Número da Conta:</label>
+            <input type="text" id="numeroContaLogin" required pattern="[0-9]+">
+
+            <label for="senhaLogin">Senha:</label>
+            <input type="password" id="senhaLogin" required>
+
+            <button type="submit">Entrar</button>
+            <button type="button" onclick="mostrarDiv('cadastroDiv')">Ir para Cadastro</button>
+        </form>
+    </div>
+
+    <div id="areaBancaria" class="container hidden">
+        <h2>Área Bancária</h2>
+        <p>Bem-vindo(a), <span id="nomeTitular"></span>!</p>
+        <p>Agência: <span id="infoAgencia"></span> | Conta: <span id="infoConta"></span></p>
+
+        <h3>Saldo Atual</h3>
+        <p>R$ <strong id="saldoAtual">0.00</strong></p>
+
+        <hr>
+
+        <h3>Realizar Depósito</h3>
+        <form id="depositoForm">
+            <label for="valorDeposito">Valor:</label>
+            <input type="number" id="valorDeposito" min="0.01" step="0.01" required>
+            <button type="submit">Depositar</button>
+        </form>
+
+        <hr>
+
+        <h3>Realizar Saque</h3>
+        <form id="saqueForm">
+            <label for="valorSaque">Valor:</label>
+            <input type="number" id="valorSaque" min="0.01" step="0.01" required>
+            <button type="submit">Sacar</button>
+        </form>
+
+        <button type="button" onclick="logout()" style="background-color: #d9534f; margin-top: 20px;">Sair</button>
+    </div>
+
+    <script>
+        
+        let contaLogada = null;
+
+        
+        const funcoesConta = {
+            sacar(valor) {
+                if (valor > this.saldo) {
+                    return { sucesso: false, mensagem: "Saldo insuficiente." };
+                }
+                this.saldo -= valor;
+                return { sucesso: true, mensagem: `Saque de R$ ${valor.toFixed(2)} realizado com sucesso!` };
+            },
+            depositar(valor) {
+                this.saldo += valor;
+                return { sucesso: true, mensagem: `Depósito de R$ ${valor.toFixed(2)} realizado com sucesso!` };
+            }
+        };
+
+        
+        function getContas() {
+            const contasString = localStorage.getItem('contas');
+            if (contasString) {
+                
+                const contas = JSON.parse(contasString);
+                return contas.map(conta => ({
+                    ...conta,
+                    sacar: funcoesConta.sacar,
+                    depositar: funcoesConta.depositar
+                }));
+            }
+            return [];
+        }
+
+        function salvarContas(contas) {
+            
+            const contasParaSalvar = contas.map(conta => {
+                const { sacar, depositar, ...dados } = conta;
+                return dados;
+            });
+            localStorage.setItem('contas', JSON.stringify(contasParaSalvar));
+        }
+
+        
+        function exibirFeedback(mensagem, tipo) {
+            const msgDiv = document.getElementById('feedbackMessage');
+            msgDiv.textContent = mensagem;
+            msgDiv.className = `message ${tipo}`;
+            setTimeout(() => {
+                msgDiv.classList.add('hidden');
+            }, 5000); 
+            msgDiv.classList.remove('hidden');
+        }
+
+        function mostrarDiv(divId) {
+            document.getElementById('cadastroDiv').classList.add('hidden');
+            document.getElementById('loginDiv').classList.add('hidden');
+            document.getElementById('areaBancaria').classList.add('hidden');
+            document.getElementById(divId).classList.remove('hidden');
+
+            if (divId === 'loginDiv') {
+                document.getElementById('loginForm').reset();
+            }
+        }
+
+        document.getElementById('cadastroForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+
+            const titular = document.getElementById('titular').value;
+            const agencia = document.getElementById('agenciaCadastro').value;
+            const numeroConta = document.getElementById('numeroContaCadastro').value;
+            const email = document.getElementById('email').value;
+            const senha = document.getElementById('senhaCadastro').value;
+
+            let contas = getContas();
+
+            const contaExistente = contas.find(c => c.numeroConta === numeroConta);
+
+            if (contaExistente) {
+                exibirFeedback('Erro: Número da conta já cadastrado!', 'error');
+                return;
+            }
+
+            const novaConta = {
+                titular: titular,
+                agencia: agencia,
+                numeroConta: numeroConta,
+                email: email,
+                senha: senha,
+                saldo: 1000, 
+                sacar: funcoesConta.sacar,
+                depositar: funcoesConta.depositar
+            };
+
+            
+            contas.push(novaConta);
+            salvarContas(contas);
+
+            exibirFeedback('Conta cadastrada com sucesso! Saldo inicial: R$ 1000.00', 'success');
+            document.getElementById('cadastroForm').reset();
+            mostrarDiv('loginDiv'); 
+        });
+
+        
+        document.getElementById('loginForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+
+            const agenciaLogin = document.getElementById('agenciaLogin').value;
+            const numeroContaLogin = document.getElementById('numeroContaLogin').value;
+            const senhaLogin = document.getElementById('senhaLogin').value;
+
+            const contas = getContas();
+
+            const contaEncontrada = contas.find(c =>
+                c.agencia === agenciaLogin &&
+                c.numeroConta === numeroContaLogin &&
+                c.senha === senhaLogin
+            );
+
+            if (contaEncontrada) {
+                contaLogada = contaEncontrada;
+                exibirFeedback('Login bem-sucedido!', 'success');
+                mostrarAreaBancaria();
+            } else {
+                exibirFeedback('Erro de Login: Agência, Conta ou Senha inválidos.', 'error');
+            }
+        });
+
+       
+        function mostrarAreaBancaria() {
+            if (!contaLogada) {
+                
+                mostrarDiv('loginDiv');
+                return;
+            }
+
+            
+            document.getElementById('nomeTitular').textContent = contaLogada.titular;
+            document.getElementById('infoAgencia').textContent = contaLogada.agencia;
+            document.getElementById('infoConta').textContent = contaLogada.numeroConta;
+            atualizarSaldoDisplay();
+
+            mostrarDiv('areaBancaria');
+        }
+
+        
+        function atualizarSaldoDisplay() {
+            document.getElementById('saldoAtual').textContent = contaLogada.saldo.toFixed(2);
+        }
+
+        
+        window.logout = function() {
+            contaLogada = null;
+            exibirFeedback('Sessão encerrada.', 'success');
+            mostrarDiv('loginDiv');
+        }
+
+        
+        function encontrarIndiceContaLogada() {
+            const contas = getContas();
+            return contas.findIndex(c => c.numeroConta === contaLogada.numeroConta);
+        }
+
+        
+        function processarTransacao(valor, tipo) {
+            if (!contaLogada || isNaN(valor) || valor <= 0) {
+                exibirFeedback('Erro: Valor inválido ou usuário não logado.', 'error');
+                return;
+            }
+
+            let resultado;
+
+            if (tipo === 'deposito') {
+                resultado = contaLogada.depositar(valor);
+            } else if (tipo === 'saque') {
+                resultado = contaLogada.sacar(valor);
+            } else {
+                return;
+            }
+
+            if (resultado.sucesso) {
+                
+                const contas = getContas();
+                const indice = encontrarIndiceContaLogada();
+
+                if (indice !== -1) {
+                    
+                    contas[indice].saldo = contaLogada.saldo;
+                    salvarContas(contas);
+                    atualizarSaldoDisplay(); 
+                    exibirFeedback(resultado.mensagem, 'success');
+                } else {
+                    
+                    exibirFeedback('Erro fatal: Conta não encontrada para atualização.', 'error');
+                }
+            } else {
+                exibirFeedback(resultado.mensagem, 'error');
+            }
+        }
+
+
+        document.getElementById('depositoForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            const valor = parseFloat(document.getElementById('valorDeposito').value);
+            processarTransacao(valor, 'deposito');
+            document.getElementById('depositoForm').reset();
+        });
+
+        document.getElementById('saqueForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            const valor = parseFloat(document.getElementById('valorSaque').value);
+            processarTransacao(valor, 'saque');
+            document.getElementById('saqueForm').reset();
+        });
+
+        if (getContas().length > 0) {
+            mostrarDiv('loginDiv');
+        } else {
+            mostrarDiv('cadastroDiv');
+        }
+
+    </script>
+</body>
+</html>
